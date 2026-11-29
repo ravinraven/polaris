@@ -113,6 +113,33 @@ impl From<playlist::PlaylistHeader> for PlaylistHeader {
 	}
 }
 
+/// What importing one playlist file did
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ImportedPlaylist {
+	#[schema(examples("Hotel Lounge Jazz"))]
+	pub name: String,
+	/// How many songs the playlist has now
+	#[schema(examples(12))]
+	pub imported: usize,
+	/// Entries of the file that match no song in the library, as they are written there. Only
+	/// the first hundred are listed.
+	pub skipped: Vec<String>,
+	/// How many entries match no song in the library, including those not listed
+	#[schema(examples(0))]
+	pub num_skipped: usize,
+}
+
+impl From<playlist::ImportedPlaylist> for ImportedPlaylist {
+	fn from(p: playlist::ImportedPlaylist) -> Self {
+		Self {
+			name: p.name,
+			imported: p.imported,
+			skipped: p.skipped,
+			num_skipped: p.num_skipped,
+		}
+	}
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Playlist {
 	#[serde(flatten)]

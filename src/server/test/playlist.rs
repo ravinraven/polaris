@@ -168,25 +168,28 @@ async fn export_playlists_golden_path() {
 		r#"attachment; filename="polaris-playlists-test_user.zip""#
 	);
 
-	let mut expected = Vec::new();
+	// The archive holds one m3u8 file. Its text is what is compared: the bytes of a zip file say
+	// more about the compressor than about the playlist.
+	let mut archive = zip::ZipArchive::new(std::io::Cursor::new(response.body().clone())).unwrap();
+	assert_eq!(archive.len(), 1);
+	let mut file = archive.by_index(0).unwrap();
+	assert_eq!(file.name().unwrap(), "test_user-my_playlist.m3u8");
+	let mut actual = String::new();
+	file.read_to_string(&mut actual).unwrap();
 
 	let reference_file = [
 		"test-data",
 		"playlists",
 		if cfg!(target_os = "windows") {
-			"export-golden-path-windows.zip"
+			"export-golden-path-windows.m3u8"
 		} else {
-			"export-golden-path-unix.zip"
+			"export-golden-path-unix.m3u8"
 		},
 	]
 	.iter()
 	.collect::<PathBuf>();
-
-	File::open(reference_file)
-		.unwrap()
-		.read_to_end(&mut expected)
-		.unwrap();
-	assert_eq!(&expected, response.body());
+	let expected = std::fs::read_to_string(reference_file).unwrap();
+	assert_eq!(expected.replace("\r\n", "\n"), actual);
 }
 
 #[tokio::test]
@@ -217,8 +220,15 @@ async fn import_playlists_golden_path() {
 	let payload = HashMap::from_iter([("file.zip".to_owned(), zip_data)]);
 
 	let request = protocol::import_playlists(payload);
-	let (r, _) = service.send_binary(&request).await;
+	let (r, body) = service.send_binary(&request).await;
 	assert_eq!(r.body(()).unwrap().status(), StatusCode::OK);
+
+	// The answer says what was imported
+	let report: Vec<dto::ImportedPlaylist> = serde_json::from_slice(&body.unwrap()).unwrap();
+	assert_eq!(report.len(), 1);
+	assert_eq!(report[0].name, TEST_PLAYLIST_NAME);
+	assert_eq!(report[0].imported, 2);
+	assert_eq!(report[0].num_skipped, 0);
 
 	let request = protocol::read_playlist::<V8>(TEST_PLAYLIST_NAME);
 	let response = service.fetch_json::<_, dto::Playlist>(&request).await;

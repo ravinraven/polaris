@@ -1,0 +1,6 @@
+#EXTM3U
+#PLAYLIST:my_playlist
+#EXTINF:0,Khemmis - Candlelight
+test-data\small-collection\Khemmis\Hunted\02 - Candlelight.mp3
+#EXTINF:0,Khemmis - Hunted
+test-data\small-collection\Khemmis\Hunted\05 - Hunted.mp3

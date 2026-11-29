@@ -1111,7 +1111,7 @@ async fn delete_playlist(
 	get,
 	path = "/playlists/export",
 	tag = "Playlists",
-	description = "Export playlists as a zip archive of m3u files.",
+	description = "Export playlists as a zip archive of m3u8 files, with the length and name of each song (#EXTINF) for other players.",
 	security(
 		("auth_token" = []),
 		("auth_query_param" = []),
@@ -1145,8 +1145,9 @@ async fn export_playlists(
 	put,
 	path = "/playlists/import",
 	tag = "Playlists",
-	description = "Import playlists from files. Each file can be an m3u8 playlist or a zip archive containing one or more m3u8 playlists.",
+	description = "Import playlists from files. Each file can be an m3u8 playlist or a zip archive containing one or more m3u8 playlists.\n\nSongs are found by their path on this server. Paths that do not exist here (another computer's folders, relative paths) are matched against the library by their last folder and file name, when that is unambiguous. Entries that match nothing are skipped, and reported in the response.",
 	request_body(content_type = "multipart/form-data", description = "Playlist files"),
+	responses((status = OK, body = Vec<dto::ImportedPlaylist>)),
 	security(
 		("auth_token" = []),
 		("auth_query_param" = []),
@@ -1156,7 +1157,7 @@ async fn import_playlists(
 	auth: Auth,
 	State(playlist_manager): State<playlist::Manager>,
 	mut multipart: Multipart,
-) -> Result<(), APIError> {
+) -> Result<Json<Vec<dto::ImportedPlaylist>>, APIError> {
 	let multipart_error =
 		|e: MultipartError| APIError::MultipartError(e.body_text(), e.status().as_u16());
 
@@ -1170,11 +1171,11 @@ async fn import_playlists(
 		files.insert(name.to_string(), data);
 	}
 
-	playlist_manager
+	let imported = playlist_manager
 		.import_playlists(auth.get_username(), files)
 		.await?;
 
-	Ok(())
+	Ok(Json(imported.into_iter().map(Into::into).collect()))
 }
 
 #[utoipa::path(
