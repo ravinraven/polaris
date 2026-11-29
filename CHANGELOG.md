@@ -11,6 +11,7 @@
 - Added support for `webm` and `mka` files.
 - Added API key management endpoints (`GET` and `POST` `/api/api_keys`, `DELETE` `/api/api_keys/{id}`), in preparation for OpenSubsonic support. Keys are only stored as hashes and shown once, when created. API version is now 8.2.
 - Added the OpenSubsonic API at `/rest` (off by default, turned on by administrators in *Settings, API Keys*; see [docs/OPENSUBSONIC.md](docs/OPENSUBSONIC.md)), so that apps written for Subsonic servers can browse, search, stream and manage playlists, stars, ratings, bookmarks and the play queue. It supports API keys (create them in *Settings, API Keys*) and passwords, XML, JSON and JSONP responses, lyrics, and limits repeated failed password sign-ins. Not supported: video, podcasts, radio, chat, sharing, transcoding and user management.
+- Playlist export now writes the length and name of each song (`#EXTINF`), so other players can show titles. Playlist import accepts files from other computers: paths that do not exist on the server (another machine's folders, relative paths, Windows paths) are matched against the library by their last folder and file name when that is unambiguous, a byte order mark and Windows line endings are accepted, and entries that match nothing are skipped instead of failing the whole import. `PUT /api/playlists/import` now answers with what was imported and what was left out. API version is now 8.3.
 - Waveforms are now generated for `opus` files and for Opus audio in `webm` and `mka` files.
 
 ### General
