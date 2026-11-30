@@ -63,6 +63,15 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
 
 Starting a cast answers right away: the device is reached in the background, so the state is usually `Connecting` at first. Poll the session to follow it.
 
+## From the web interface
+
+The web interface ([polaris-web](https://github.com/ravinraven/polaris-web)) has a cast button next to the volume. It offers two ways to play:
+
+- **From the server**: the devices listed above. The server plays, the page only shows what is playing and sends commands. It keeps playing when the page is closed, and a page opened later picks the cast up again if the queue is the same. Shuffle and repeat are not used, and changing the queue while casting gives the device the new queue.
+- **From this browser**: the page tells a device what to play with Google's casting script, which is loaded from Google's servers the first time you choose this. It needs Chrome or Edge, and a page served over HTTPS or opened as `localhost`. Playback stops when the page is closed. The device fetches songs with a link that carries the page's session token, so the page has to be open at an address the device can reach: set it in *Settings, Preferences* if the page is open as `localhost`.
+
+Administrators turn casting from the server on in *Settings, Chromecast*.
+
 ## Which files can be played
 
 Devices play `mp3`, `m4a`/`m4b` (AAC), `flac`, `ogg` and `opus` (Ogg), `wav` and `webm`. Songs in other formats (`ape`, `mpc`, `aif`/`aiff`, `mka`) are skipped, since Polaris does not transcode. A song that the device still fails to play is skipped on the device, and the cast goes on with the next one.
