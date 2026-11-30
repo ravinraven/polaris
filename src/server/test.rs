@@ -14,6 +14,7 @@ mod admin;
 mod api_keys;
 mod auth;
 mod browser;
+mod cast;
 mod collection;
 mod docs;
 mod media;

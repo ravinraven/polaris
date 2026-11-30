@@ -389,3 +389,54 @@ pub fn import_playlists(files: HashMap<String, Vec<u8>>) -> Request<Vec<u8>> {
 fn url_encode(input: &str) -> String {
 	percent_encode(input.as_bytes(), NON_ALPHANUMERIC).to_string()
 }
+
+pub fn cast_devices() -> Request<()> {
+	Request::builder()
+		.method(Method::GET)
+		.uri("/api/cast/devices")
+		.body(())
+		.unwrap()
+}
+
+pub fn cast_sessions() -> Request<()> {
+	Request::builder()
+		.method(Method::GET)
+		.uri("/api/cast/sessions")
+		.body(())
+		.unwrap()
+}
+
+pub fn start_cast(input: dto::StartCastInput) -> Request<dto::StartCastInput> {
+	Request::builder()
+		.method(Method::POST)
+		.uri("/api/cast/sessions")
+		.body(input)
+		.unwrap()
+}
+
+pub fn cast_session(device_id: &str) -> Request<()> {
+	Request::builder()
+		.method(Method::GET)
+		.uri(format!("/api/cast/sessions/{device_id}"))
+		.body(())
+		.unwrap()
+}
+
+pub fn stop_cast(device_id: &str) -> Request<()> {
+	Request::builder()
+		.method(Method::DELETE)
+		.uri(format!("/api/cast/sessions/{device_id}"))
+		.body(())
+		.unwrap()
+}
+
+pub fn control_cast(
+	device_id: &str,
+	input: dto::CastControlInput,
+) -> Request<dto::CastControlInput> {
+	Request::builder()
+		.method(Method::POST)
+		.uri(format!("/api/cast/sessions/{device_id}/control"))
+		.body(input)
+		.unwrap()
+}

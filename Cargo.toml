@@ -24,6 +24,7 @@ itertools = "0.15"
 lasso2 = { version = "0.8.2", features = ["serialize"] }
 lewton = "0.10.2"
 log = "0.4.22"
+mdns-sd = "0.22.0"
 metaflac = "0.2.8"
 mp3-duration = "0.1.10"
 mp4ameta = "0.13.0"
@@ -40,6 +41,7 @@ pbkdf2 = { version = "0.13", features = ["phc", "getrandom"] }
 rand = "0.10"
 rayon = "1.11.0"
 regex = "1.12.3"
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1.0.147", features = ["derive"] }
 serde_derive = "1.0.147"
 serde_json = "1.0.122"
@@ -89,6 +91,7 @@ axum-test = "21"
 bytes = "1.7.1"
 jsonschema = { version = "0.63.2", default-features = false }
 percent-encoding = "2.3.2"
+rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring", "pem"] }
 roxmltree = "0.21.2"
 
 [target."cfg(unix)".dependencies]

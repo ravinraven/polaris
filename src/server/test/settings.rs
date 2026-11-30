@@ -65,6 +65,7 @@ async fn put_settings_golden_path() {
 		album_art_pattern: Some("test_pattern".to_owned()),
 		ddns_update_url: Some("http://example.com/".to_owned()),
 		opensubsonic_enabled: None,
+		chromecast_enabled: None,
 	});
 	let response = service.fetch(&request).await;
 	assert_eq!(response.status(), StatusCode::OK);
@@ -78,6 +79,7 @@ async fn put_settings_golden_path() {
 			album_art_pattern: "test_pattern".to_owned(),
 			ddns_update_url: "http://example.com/".to_owned(),
 			opensubsonic_enabled: false,
+			chromecast_enabled: false,
 		},
 	);
 }

@@ -16,7 +16,7 @@ use tower_http::{compression::CompressionLayer, CompressionLevel};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-	app::{auth, config, ddns, index, peaks, playlist, scanner, state, thumbnail, App},
+	app::{auth, cast, config, ddns, index, peaks, playlist, scanner, state, thumbnail, App},
 	server::{
 		dto, error::APIError, APIMajorVersion, API_ARRAY_SEPARATOR, API_MAJOR_VERSION,
 		API_MINOR_VERSION,
@@ -67,6 +67,11 @@ pub fn router() -> OpenApiRouter<App> {
 		.routes(routes!(put_playlist, get_playlist, delete_playlist))
 		.routes(routes!(export_playlists))
 		.routes(routes!(import_playlists))
+		// Chromecast
+		.routes(routes!(get_cast_devices))
+		.routes(routes!(get_cast_sessions, post_cast_session))
+		.routes(routes!(get_cast_session, delete_cast_session))
+		.routes(routes!(post_cast_control))
 		// Media
 		.routes(routes!(get_songs))
 		.routes(routes!(get_peaks))
@@ -147,6 +152,7 @@ async fn get_settings(
 			.map(http::Uri::to_string)
 			.unwrap_or_default(),
 		opensubsonic_enabled: config_manager.get_opensubsonic_enabled().await,
+		chromecast_enabled: config_manager.get_chromecast_enabled().await,
 	};
 	Ok(Json(settings))
 }
@@ -186,6 +192,10 @@ async fn put_settings(
 
 	if let Some(enabled) = new_settings.opensubsonic_enabled {
 		config_manager.set_opensubsonic_enabled(enabled).await?;
+	}
+
+	if let Some(enabled) = new_settings.chromecast_enabled {
+		config_manager.set_chromecast_enabled(enabled).await?;
 	}
 
 	Ok(())
@@ -1176,6 +1186,242 @@ async fn import_playlists(
 		.await?;
 
 	Ok(Json(imported.into_iter().map(Into::into).collect()))
+}
+
+async fn is_admin(config_manager: &config::Manager, auth: &Auth) -> Result<bool, APIError> {
+	Ok(config_manager
+		.get_user(auth.get_username())
+		.await?
+		.is_admin())
+}
+
+#[utoipa::path(
+	get,
+	path = "/cast/devices",
+	tag = "Chromecast",
+	description = "Lists the Chromecast devices Polaris can play on.\n\nThe server looks for devices on the network starting from the first call, so a device may take a few seconds to show up.",
+	security(
+		("auth_token" = []),
+		("auth_query_param" = []),
+	),
+	responses(
+		(status = 200, body = Vec<dto::CastDevice>),
+		(status = 404, description = "Chromecast support is turned off"),
+	),
+)]
+async fn get_cast_devices(
+	_auth: Auth,
+	State(cast_manager): State<cast::Manager>,
+) -> Result<Json<Vec<dto::CastDevice>>, APIError> {
+	let devices = cast_manager.devices().await?;
+	Ok(Json(devices.into_iter().map(Into::into).collect()))
+}
+
+#[utoipa::path(
+	get,
+	path = "/cast/sessions",
+	tag = "Chromecast",
+	description = "Lists what is being cast. Users see their own casts, administrators see all of them.",
+	security(
+		("auth_token" = []),
+		("auth_query_param" = []),
+	),
+	responses(
+		(status = 200, body = Vec<dto::CastSession>),
+		(status = 404, description = "Chromecast support is turned off"),
+	),
+)]
+async fn get_cast_sessions(
+	auth: Auth,
+	State(config_manager): State<config::Manager>,
+	State(cast_manager): State<cast::Manager>,
+) -> Result<Json<Vec<dto::CastSession>>, APIError> {
+	if !config_manager.get_chromecast_enabled().await {
+		return Err(APIError::CastDisabled);
+	}
+	let admin = is_admin(&config_manager, &auth).await?;
+	let sessions = cast_manager.sessions(auth.get_username(), admin);
+	Ok(Json(sessions.into_iter().map(Into::into).collect()))
+}
+
+#[utoipa::path(
+	post,
+	path = "/cast/sessions",
+	tag = "Chromecast",
+	description = "Plays songs on a Chromecast device, replacing what it was playing.\n\nThe device is reached in the background, so the session is usually `Connecting` in the answer. Poll the session to follow it. Songs the device cannot play (for example `ape`, `mpc`, `aiff` and `mka` files) are left out and listed in `skipped`.",
+	security(
+		("auth_token" = []),
+		("auth_query_param" = []),
+	),
+	request_body = dto::StartCastInput,
+	responses(
+		(status = 200, body = dto::StartCastOutput),
+		(status = 400, description = "Nothing can be played, or too many songs"),
+		(status = 404, description = "Chromecast support is turned off, or unknown device"),
+		(status = 409, description = "The device is being used by someone else"),
+	),
+)]
+async fn post_cast_session(
+	auth: Auth,
+	State(config_manager): State<config::Manager>,
+	State(cast_manager): State<cast::Manager>,
+	Json(input): Json<dto::StartCastInput>,
+) -> Result<Json<dto::StartCastOutput>, APIError> {
+	let position = input.position.unwrap_or(0.0);
+	if !position.is_finite() || position < 0.0 {
+		return Err(APIError::InvalidCastCommand("position must be 0 or more"));
+	}
+
+	let admin = is_admin(&config_manager, &auth).await?;
+	let started = cast_manager
+		.start(
+			auth.get_username(),
+			admin,
+			&input.device_id,
+			input.paths,
+			input.index.unwrap_or(0),
+			position,
+		)
+		.await?;
+
+	Ok(Json(dto::StartCastOutput {
+		session: started.session.into(),
+		skipped: started
+			.skipped
+			.into_iter()
+			.map(|(path, reason)| dto::SkippedCastSong {
+				path,
+				reason: reason.to_owned(),
+			})
+			.collect(),
+	}))
+}
+
+#[utoipa::path(
+	get,
+	path = "/cast/sessions/{device_id}",
+	tag = "Chromecast",
+	description = "Returns what a device is playing. A cast that just ended stays visible for two minutes, with `ended` set and the reason in `error` if it failed.",
+	security(
+		("auth_token" = []),
+		("auth_query_param" = []),
+	),
+	params(("device_id" = String, Path, description = "Identifier of the device")),
+	responses(
+		(status = 200, body = dto::CastSession),
+		(status = 403, description = "The cast belongs to another user"),
+		(status = 404, description = "Nothing is being cast to this device"),
+	),
+)]
+async fn get_cast_session(
+	auth: Auth,
+	State(config_manager): State<config::Manager>,
+	State(cast_manager): State<cast::Manager>,
+	Path(device_id): Path<String>,
+) -> Result<Json<dto::CastSession>, APIError> {
+	if !config_manager.get_chromecast_enabled().await {
+		return Err(APIError::CastDisabled);
+	}
+	let admin = is_admin(&config_manager, &auth).await?;
+	let session = cast_manager.session(auth.get_username(), admin, &device_id)?;
+	Ok(Json(session.into()))
+}
+
+#[utoipa::path(
+	delete,
+	path = "/cast/sessions/{device_id}",
+	tag = "Chromecast",
+	description = "Stops playing on a device.",
+	security(
+		("auth_token" = []),
+		("auth_query_param" = []),
+	),
+	params(("device_id" = String, Path, description = "Identifier of the device")),
+	responses(
+		(status = 200),
+		(status = 403, description = "The cast belongs to another user"),
+		(status = 404, description = "Nothing is being cast to this device"),
+	),
+)]
+async fn delete_cast_session(
+	auth: Auth,
+	State(config_manager): State<config::Manager>,
+	State(cast_manager): State<cast::Manager>,
+	Path(device_id): Path<String>,
+) -> Result<(), APIError> {
+	let admin = is_admin(&config_manager, &auth).await?;
+	cast_manager.stop(auth.get_username(), admin, &device_id)?;
+	Ok(())
+}
+
+#[utoipa::path(
+	post,
+	path = "/cast/sessions/{device_id}/control",
+	tag = "Chromecast",
+	description = "Plays, pauses, seeks, changes song or volume on a device.\n\nThe command is sent to the device in the background. Read the session to see its effect.",
+	security(
+		("auth_token" = []),
+		("auth_query_param" = []),
+	),
+	params(("device_id" = String, Path, description = "Identifier of the device")),
+	request_body = dto::CastControlInput,
+	responses(
+		(status = 200),
+		(status = 400, description = "A parameter required by the action is missing or invalid"),
+		(status = 403, description = "The cast belongs to another user"),
+		(status = 404, description = "Nothing is being cast to this device"),
+	),
+)]
+async fn post_cast_control(
+	auth: Auth,
+	State(config_manager): State<config::Manager>,
+	State(cast_manager): State<cast::Manager>,
+	Path(device_id): Path<String>,
+	Json(input): Json<dto::CastControlInput>,
+) -> Result<(), APIError> {
+	use dto::CastAction::*;
+
+	let finite = |v: Option<f64>, what: &'static str| {
+		v.filter(|v| v.is_finite())
+			.ok_or(APIError::InvalidCastCommand(what))
+	};
+
+	let command = match input.action {
+		Play => cast::Command::Play,
+		Pause => cast::Command::Pause,
+		Next => cast::Command::Next,
+		Previous => cast::Command::Previous,
+		Jump => cast::Command::Jump(
+			input
+				.index
+				.ok_or(APIError::InvalidCastCommand("jump needs an index"))?,
+		),
+		Seek => {
+			let seconds = finite(input.seconds, "seek needs seconds")?;
+			if seconds < 0.0 {
+				return Err(APIError::InvalidCastCommand("seconds must be 0 or more"));
+			}
+			cast::Command::Seek(seconds)
+		}
+		Volume => {
+			let level = finite(input.level, "volume needs a level")?;
+			if !(0.0..=1.0).contains(&level) {
+				return Err(APIError::InvalidCastCommand(
+					"level must be between 0 and 1",
+				));
+			}
+			cast::Command::Volume(level)
+		}
+		Mute => cast::Command::Mute(
+			input
+				.muted
+				.ok_or(APIError::InvalidCastCommand("mute needs muted"))?,
+		),
+	};
+
+	let admin = is_admin(&config_manager, &auth).await?;
+	cast_manager.control(auth.get_username(), admin, &device_id, command)?;
+	Ok(())
 }
 
 #[utoipa::path(

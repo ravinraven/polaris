@@ -22,28 +22,7 @@ pub type ServiceType = AxumTestService;
 
 impl TestService for AxumTestService {
 	async fn new(test_name: &str) -> Self {
-		let output_dir = prepare_test_directory(test_name);
-
-		let paths = Paths {
-			cache_dir_path: ["test-output", test_name].iter().collect(),
-			config_file_path: output_dir.join("polaris.toml"),
-			data_dir_path: ["test-output", test_name].iter().collect(),
-			#[cfg(unix)]
-			pid_file_path: output_dir.join("polaris.pid"),
-			log_file_path: None,
-			web_dir_path: ["test-data", "web"].iter().collect(),
-		};
-
-		let socket_address = SocketAddr::from_str("0.0.0.0:5050").unwrap();
-		let app = App::new(socket_address, paths).await.unwrap();
-		let router = make_router(app);
-		let make_service = ServiceExt::<axum::extract::Request>::into_make_service(router);
-		let server = TestServer::new(make_service);
-
-		AxumTestService {
-			authorization: None,
-			server,
-		}
+		Self::new_with_config(test_name, "").await
 	}
 
 	async fn send_json<T: Serialize + Clone + 'static>(
@@ -69,6 +48,33 @@ impl TestService for AxumTestService {
 }
 
 impl AxumTestService {
+	/// Starts a server whose configuration file already contains `config` (in TOML).
+	pub async fn new_with_config(test_name: &str, config: &str) -> Self {
+		let output_dir = prepare_test_directory(test_name);
+		std::fs::write(output_dir.join("polaris.toml"), config).unwrap();
+
+		let paths = Paths {
+			cache_dir_path: ["test-output", test_name].iter().collect(),
+			config_file_path: output_dir.join("polaris.toml"),
+			data_dir_path: ["test-output", test_name].iter().collect(),
+			#[cfg(unix)]
+			pid_file_path: output_dir.join("polaris.pid"),
+			log_file_path: None,
+			web_dir_path: ["test-data", "web"].iter().collect(),
+		};
+
+		let socket_address = SocketAddr::from_str("0.0.0.0:5050").unwrap();
+		let app = App::new(socket_address, paths).await.unwrap();
+		let router = make_router(app);
+		let make_service = ServiceExt::<axum::extract::Request>::into_make_service(router);
+		let server = TestServer::new(make_service);
+
+		AxumTestService {
+			authorization: None,
+			server,
+		}
+	}
+
 	/// The session token of whoever is logged in
 	pub fn authorization_token(&self) -> String {
 		self.authorization
