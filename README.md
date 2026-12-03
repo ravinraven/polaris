@@ -1,9 +1,8 @@
 <div align="center">
   <h1><img src="res/readme/logo.png?raw=true"/></h1>
 
-  [![Actions Status](https://github.com/agersant/polaris/workflows/Build/badge.svg)](https://github.com/agersant/polaris/actions)
-  [![codecov](https://codecov.io/github/agersant/polaris/graph/badge.svg?token=EQqCmBEf2T)](https://codecov.io/github/agersant/polaris)
-  [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE-MIT)
+  [![Actions Status](https://github.com/ravinraven/polaris/workflows/Build/badge.svg)](https://github.com/ravinraven/polaris/actions)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
   ![Polaris Web UI](res/readme/web_ui.png?raw=true "Polaris Web UI")
 </div>
@@ -18,6 +17,10 @@ The goals of this project are:
 - 📦️ Ease of installation, deployment and maintenance
 - ✨ Beautiful user interface
 
+## About this fork
+
+This is a personal fork of [agersant/polaris](https://github.com/agersant/polaris), maintained to take Polaris in a direction that fits the maintainer's own use. It adds `webm`, `mka` and Opus support, API keys, an OpenSubsonic API, and better playlist import and export (see the [changelog](CHANGELOG.md)). The web interface is a matching fork, [ravinraven/polaris-web](https://github.com/ravinraven/polaris-web). Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 # Features
 
 - 🖥️ Runs on Windows, Linux, BSD, or in a container (Podman, Docker)
@@ -29,6 +32,8 @@ The goals of this project are:
 - 🏷️ Support for multi-value fields in song metadata (eg. multiple artists per song)
 - 🔍️ Powerful search functionality with per-field queries
 - 🔌 OpenSubsonic API for third-party apps (see [docs/OPENSUBSONIC.md](docs/OPENSUBSONIC.md))
+- 🔑 API keys for apps, manageable from the web interface
+- 📝 Playlist import and export (M3U8), including playlists made on another computer
 - ⚙️ Plain-text configuration also editable with built-in UI
 - 👥 Setup multiple users, each with their own playlists
 - 📱 Listen to your music on the go:
@@ -66,13 +71,20 @@ Notes on `webm` and `mka`:
 
 [Streaming from remote devices](docs/DDNS.md)
 
+Polaris serves its web interface from a separate folder (`-w`, or the `web` folder of an install). To get the interface that matches this fork, build [polaris-web](https://github.com/ravinraven/polaris-web) from source, see its [README](https://github.com/ravinraven/polaris-web#getting-started). The container image bundles the upstream web interface by default, see the [container documentation](docs/CONTAINER.md) to use another one.
+
 [![Packaging status](https://repology.org/badge/vertical-allrepos/polaris-streaming.svg?columns=3)](https://repology.org/project/polaris-streaming/versions)
 
 # Documentation
 
 - 📒 [Changelog](CHANGELOG.md)
 - 🔧 [Configuration](docs/CONFIGURATION.md)
+- 🔌 [OpenSubsonic API](docs/OPENSUBSONIC.md)
 - 👷 [Contribute to Polaris](CONTRIBUTING.md)
 - 🛟 [Maintenance Runbooks](docs/MAINTENANCE.md)
 
 The Polaris server API is documented via OpenAPI, every installation of Polaris features this interactive documentation. To access it, open http://localhost:5050/api-docs/ in your browser on the machine running Polaris.
+
+# License
+
+[MIT](LICENSE). Polaris was created by [Antoine Gersant](https://github.com/agersant), this fork builds on that work.
