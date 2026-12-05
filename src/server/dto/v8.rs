@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::app::{config, index, peaks, playlist, scanner, state, thumbnail};
+use crate::app::{cast, config, index, peaks, playlist, scanner, state, thumbnail};
 use std::{collections::HashMap, convert::From, path::PathBuf, time::UNIX_EPOCH};
 
 #[derive(PartialEq, Eq, Debug, Serialize, Deserialize, ToSchema)]
@@ -273,6 +273,8 @@ pub struct NewSettings {
 	pub ddns_update_url: Option<String>,
 	/// Serves the OpenSubsonic API at `/rest`. Disabled by default.
 	pub opensubsonic_enabled: Option<bool>,
+	/// Lets users play music on Chromecast devices. Disabled by default.
+	pub chromecast_enabled: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -284,6 +286,9 @@ pub struct Settings {
 	/// Whether the OpenSubsonic API is served at `/rest`.
 	#[serde(default)]
 	pub opensubsonic_enabled: bool,
+	/// Whether users can play music on Chromecast devices.
+	#[serde(default)]
+	pub chromecast_enabled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -643,4 +648,164 @@ pub struct GetRecentAlbumsParameters {
 	pub offset: Option<usize>,
 	#[schema(examples(100, 1000))]
 	pub count: Option<usize>,
+}
+
+/// A Chromecast device Polaris can play on
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CastDevice {
+	/// Identifies the device in other cast requests
+	#[schema(examples("5f1c0f2d8d7a4b6c9f3e2a1b0c9d8e7f"))]
+	pub id: String,
+	#[schema(examples("Living Room speaker"))]
+	pub name: String,
+	#[schema(examples("Chromecast Audio"))]
+	pub model: Option<String>,
+	#[schema(examples("192.168.1.42:8009"))]
+	pub address: String,
+	/// Whether the device comes from the configuration file, instead of being found on the network
+	pub configured: bool,
+}
+
+impl From<cast::Device> for CastDevice {
+	fn from(d: cast::Device) -> Self {
+		Self {
+			id: d.id,
+			name: d.name,
+			model: d.model,
+			address: d.address.to_string(),
+			configured: d.configured,
+		}
+	}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub enum CastState {
+	/// Reaching the device and starting its player
+	Connecting,
+	/// The device is being given songs to play
+	Loading,
+	Buffering,
+	Playing,
+	Paused,
+	/// Nothing is playing, either because the cast is over or because the song failed
+	Idle,
+}
+
+impl From<cast::PlayerState> for CastState {
+	fn from(s: cast::PlayerState) -> Self {
+		match s {
+			cast::PlayerState::Connecting => Self::Connecting,
+			cast::PlayerState::Loading => Self::Loading,
+			cast::PlayerState::Buffering => Self::Buffering,
+			cast::PlayerState::Playing => Self::Playing,
+			cast::PlayerState::Paused => Self::Paused,
+			cast::PlayerState::Idle => Self::Idle,
+		}
+	}
+}
+
+/// What a Chromecast device is playing for a user
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct CastSession {
+	pub device: CastDevice,
+	/// The user who started this cast
+	pub owner: String,
+	pub state: CastState,
+	/// The cast is over, nothing is playing anymore
+	pub ended: bool,
+	/// What went wrong, if something did
+	pub error: Option<String>,
+	/// Songs of the cast, in order
+	#[schema(value_type = Vec<String>)]
+	pub queue: Vec<PathBuf>,
+	/// Position in `queue` of the current song
+	#[schema(examples(0))]
+	pub index: usize,
+	/// Seconds played of the current song
+	#[schema(examples(42.5))]
+	pub position: f64,
+	/// Length of the current song in seconds, once the device knows it
+	pub duration: Option<f64>,
+	/// Between 0 and 1
+	#[schema(examples(0.5))]
+	pub volume: f64,
+	pub muted: bool,
+}
+
+impl From<cast::SessionInfo> for CastSession {
+	fn from(s: cast::SessionInfo) -> Self {
+		Self {
+			position: s.current_position(),
+			device: s.device.into(),
+			owner: s.owner,
+			state: s.status.state.into(),
+			ended: s.status.ended,
+			error: s.status.error,
+			queue: s.queue,
+			index: s.status.index,
+			duration: s.status.duration,
+			volume: s.status.volume,
+			muted: s.status.muted,
+		}
+	}
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct StartCastInput {
+	/// Which device to play on, from the list of devices
+	pub device_id: String,
+	/// The songs to play, in order. What the device was playing is replaced.
+	#[schema(value_type = Vec<String>, examples(json!(["my_music/destiny.mp3", "my_music/dancing_all_night.mp3"])))]
+	pub paths: Vec<PathBuf>,
+	/// Which of `paths` to start with. Defaults to the first.
+	pub index: Option<usize>,
+	/// Seconds into the first song to start at
+	pub position: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SkippedCastSong {
+	#[schema(value_type = String)]
+	pub path: PathBuf,
+	#[schema(examples("format not supported by Chromecast"))]
+	pub reason: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct StartCastOutput {
+	pub session: CastSession,
+	/// Songs that were left out of the cast
+	pub skipped: Vec<SkippedCastSong>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CastAction {
+	Play,
+	Pause,
+	/// Next song of the queue
+	Next,
+	/// Previous song of the queue
+	Previous,
+	/// Go to the song at `index`
+	Jump,
+	/// Go to `seconds` in the current song
+	Seek,
+	/// Set the volume to `level`
+	Volume,
+	/// Mute or unmute, according to `muted`
+	Mute,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct CastControlInput {
+	pub action: CastAction,
+	/// Required by `jump`
+	pub index: Option<usize>,
+	/// Required by `seek`
+	pub seconds: Option<f64>,
+	/// Required by `volume`, between 0 and 1
+	pub level: Option<f64>,
+	/// Required by `mute`
+	pub muted: Option<bool>,
 }

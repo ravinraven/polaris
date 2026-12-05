@@ -8,6 +8,7 @@ use rand::TryRng;
 use crate::paths::Paths;
 
 pub mod auth;
+pub mod cast;
 pub mod config;
 pub mod ddns;
 pub mod formats;
@@ -66,6 +67,25 @@ pub enum Error {
 	OpusDecoder(opus_decoder::OpusError),
 	#[error("Opus streams with {0} channels are not supported")]
 	OpusChannelCount(usize),
+
+	#[error("Chromecast support is turned off")]
+	CastDisabled,
+	#[error("Chromecast device not found")]
+	CastDeviceNotFound,
+	#[error("Chromecast device is in use by `{0}`")]
+	CastDeviceBusy(String),
+	#[error("Nothing is being cast to this device")]
+	CastSessionNotFound,
+	#[error("This cast belongs to another user")]
+	CastPermissionDenied,
+	#[error("None of the songs can be played on a Chromecast")]
+	CastNothingToPlay,
+	#[error("A cast can hold at most {0} songs")]
+	CastQueueTooLong(usize),
+	#[error("Could not work out the address the Chromecast device should use to reach Polaris")]
+	CastServerUnreachable,
+	#[error("Chromecast device unavailable: {0}")]
+	CastDeviceUnavailable(String),
 
 	#[error("Could not obtain random bytes from the operating system")]
 	EntropyUnavailable,
@@ -167,6 +187,7 @@ pub struct App {
 	pub socket_address: SocketAddr,
 	pub web_dir_path: PathBuf,
 	pub ddns_manager: ddns::Manager,
+	pub cast_manager: cast::Manager,
 	pub scanner: scanner::Scanner,
 	pub index_manager: index::Manager,
 	pub config_manager: config::Manager,
@@ -204,11 +225,17 @@ impl App {
 		let playlist_manager =
 			playlist::Manager::new(config_manager.clone(), index_manager.clone(), ndb_manager);
 		let thumbnail_manager = thumbnail::Manager::new(thumbnails_dir_path);
+		let cast_manager = cast::Manager::new(
+			config_manager.clone(),
+			index_manager.clone(),
+			socket_address.port(),
+		);
 
 		let app = Self {
 			socket_address,
 			web_dir_path: paths.web_dir_path,
 			ddns_manager,
+			cast_manager,
 			scanner,
 			index_manager,
 			config_manager,

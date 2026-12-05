@@ -35,6 +35,26 @@ pub enum APIError {
 	InvalidApiKeyLabel,
 	#[error("Too many API keys, revoke some before creating more")]
 	TooManyApiKeys,
+	#[error("Chromecast support is turned off")]
+	CastDisabled,
+	#[error("Chromecast device not found")]
+	CastDeviceNotFound,
+	#[error("Chromecast device is in use by `{0}`")]
+	CastDeviceBusy(String),
+	#[error("Nothing is being cast to this device")]
+	CastSessionNotFound,
+	#[error("This cast belongs to another user")]
+	CastPermissionDenied,
+	#[error("None of the songs can be played on a Chromecast")]
+	CastNothingToPlay,
+	#[error("A cast can hold at most {0} songs")]
+	CastQueueTooLong(usize),
+	#[error("Could not work out the address the Chromecast device should use to reach Polaris")]
+	CastServerUnreachable,
+	#[error("Chromecast device unavailable: {0}")]
+	CastDeviceUnavailable(String),
+	#[error("Invalid cast command: {0}")]
+	InvalidCastCommand(&'static str),
 	#[error("Album not found")]
 	AlbumNotFound,
 	#[error("Genre not found")]
@@ -131,6 +151,15 @@ impl From<app::Error> for APIError {
 			app::Error::MediaProbe(e) => APIError::AudioDecoding(e),
 			app::Error::OpusDecoder(_) => APIError::Internal,
 			app::Error::OpusChannelCount(_) => APIError::Internal,
+			app::Error::CastDisabled => APIError::CastDisabled,
+			app::Error::CastDeviceNotFound => APIError::CastDeviceNotFound,
+			app::Error::CastDeviceBusy(u) => APIError::CastDeviceBusy(u),
+			app::Error::CastSessionNotFound => APIError::CastSessionNotFound,
+			app::Error::CastPermissionDenied => APIError::CastPermissionDenied,
+			app::Error::CastNothingToPlay => APIError::CastNothingToPlay,
+			app::Error::CastQueueTooLong(n) => APIError::CastQueueTooLong(n),
+			app::Error::CastServerUnreachable => APIError::CastServerUnreachable,
+			app::Error::CastDeviceUnavailable(e) => APIError::CastDeviceUnavailable(e),
 			app::Error::EntropyUnavailable => APIError::Internal,
 			app::Error::InvalidRating => APIError::Internal,
 

@@ -28,6 +28,9 @@ pub struct Config {
 	pub album_art_pattern: Option<Regex>,
 	pub ddns_update_url: Option<http::Uri>,
 	pub opensubsonic_enabled: bool,
+	pub chromecast_enabled: bool,
+	pub chromecast_devices: Vec<String>,
+	pub chromecast_base_url: Option<String>,
 	pub mount_dirs: Vec<MountDir>,
 	pub users: Vec<User>,
 }
@@ -53,6 +56,9 @@ impl TryFrom<storage::Config> for Config {
 		};
 
 		config.opensubsonic_enabled = c.opensubsonic_enabled.unwrap_or(false);
+		config.chromecast_enabled = c.chromecast_enabled.unwrap_or(false);
+		config.chromecast_devices = c.chromecast_devices;
+		config.chromecast_base_url = c.chromecast_base_url.filter(|u| !u.trim().is_empty());
 
 		Ok(config)
 	}
@@ -65,6 +71,9 @@ impl From<Config> for storage::Config {
 			mount_dirs: c.mount_dirs.into_iter().map(|d| d.into()).collect(),
 			ddns_update_url: c.ddns_update_url.map(|u| u.to_string()),
 			opensubsonic_enabled: c.opensubsonic_enabled.then_some(true),
+			chromecast_enabled: c.chromecast_enabled.then_some(true),
+			chromecast_devices: c.chromecast_devices,
+			chromecast_base_url: c.chromecast_base_url,
 			users: c.users.into_iter().map(|u| u.into()).collect(),
 		}
 	}
@@ -241,6 +250,25 @@ impl Manager {
 			c.opensubsonic_enabled = enabled;
 		})
 		.await
+	}
+
+	pub async fn get_chromecast_enabled(&self) -> bool {
+		self.config.read().await.chromecast_enabled
+	}
+
+	pub async fn set_chromecast_enabled(&self, enabled: bool) -> Result<(), Error> {
+		self.mutate(|c| {
+			c.chromecast_enabled = enabled;
+		})
+		.await
+	}
+
+	pub async fn get_chromecast_devices(&self) -> Vec<String> {
+		self.config.read().await.chromecast_devices.clone()
+	}
+
+	pub async fn get_chromecast_base_url(&self) -> Option<String> {
+		self.config.read().await.chromecast_base_url.clone()
 	}
 
 	pub async fn get_users(&self) -> Vec<User> {

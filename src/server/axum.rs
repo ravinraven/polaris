@@ -12,6 +12,7 @@ use utoipa_scalar::{Scalar, Servable};
 
 mod api;
 mod auth;
+mod cast;
 mod error;
 mod logger;
 mod subsonic;
@@ -33,6 +34,7 @@ pub fn make_router(app: App) -> NormalizePath<Router> {
 
 	let router = open_api_router
 		.nest("/rest", subsonic::router())
+		.nest("/cast", cast::router())
 		.with_state(app.clone())
 		.merge(Scalar::with_url("/api-docs", open_api))
 		.fallback_service(static_files)
@@ -97,5 +99,11 @@ impl FromRef<App> for app::state::Manager {
 impl FromRef<App> for app::thumbnail::Manager {
 	fn from_ref(app: &App) -> Self {
 		app.thumbnail_manager.clone()
+	}
+}
+
+impl FromRef<App> for app::cast::Manager {
+	fn from_ref(app: &App) -> Self {
+		app.cast_manager.clone()
 	}
 }

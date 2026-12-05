@@ -31,6 +31,7 @@ This is a personal fork of [agersant/polaris](https://github.com/agersant/polari
 - 🌊 Song audio-waveform visualization
 - 🏷️ Support for multi-value fields in song metadata (eg. multiple artists per song)
 - 🔍️ Powerful search functionality with per-field queries
+- 📺 Play on Chromecast devices from the server (see [docs/CHROMECAST.md](docs/CHROMECAST.md))
 - 🔌 OpenSubsonic API for third-party apps (see [docs/OPENSUBSONIC.md](docs/OPENSUBSONIC.md))
 - 🔑 API keys for apps, manageable from the web interface
 - 📝 Playlist import and export (M3U8), including playlists made on another computer

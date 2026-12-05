@@ -42,6 +42,12 @@ impl ContextBuilder {
 		self
 	}
 
+	pub fn chromecast(&mut self, enabled: bool, devices: &[String], base_url: Option<&str>) {
+		self.config.chromecast_enabled = enabled.then_some(true);
+		self.config.chromecast_devices = devices.to_vec();
+		self.config.chromecast_base_url = base_url.map(str::to_owned);
+	}
+
 	pub async fn build(self) -> Context {
 		let config_path = self.test_directory.join("polaris.toml");
 

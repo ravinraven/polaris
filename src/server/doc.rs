@@ -40,6 +40,10 @@ pub fn open_api() -> OpenApi {
 			.description(Some("These endpoints allow administrators to manage the server's configuration.\n\nChanges are immediately saved in the Polaris configuration file."))
 			.build(),
             TagBuilder::new()
+			.name("Chromecast")
+			.description(Some("These endpoints play music on Chromecast devices from the server. They must be turned on by an administrator in the server settings."))
+			.build(),
+            TagBuilder::new()
 			.name("Playlists")
 			.description(Some("These endpoints allow users to create, retrieve, update or delete playlists."))
 			.build(),
