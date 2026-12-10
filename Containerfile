@@ -6,10 +6,10 @@
 
 ARG ALPINE_VERSION=3.24
 
-# The web interface lives in a separate repository (agersant/polaris-web) and
+# The web interface lives in a separate repository (ravinraven/polaris-web) and
 # is bundled into releases as web.zip. Override this to pin a specific version,
-# e.g. https://github.com/agersant/polaris-web/releases/download/<tag>/web.zip
-ARG POLARIS_WEB_URL=https://github.com/agersant/polaris-web/releases/latest/download/web.zip
+# e.g. https://github.com/ravinraven/polaris-web/releases/download/<tag>/web.zip
+ARG POLARIS_WEB_URL=https://github.com/ravinraven/polaris-web/releases/latest/download/web.zip
 
 
 # Stage 1: compile the Polaris server
