@@ -1,17 +1,6 @@
 name: Container
 
 on:
-  pull_request:
-    paths:
-      - Containerfile
-      - .containerignore
-      - res/container/**
-      - Cargo.toml
-      - Cargo.lock
-      - src/**
-      - .github/workflows/container.yml
-  release:
-    types: [published]
   workflow_dispatch:
 
 # The ubuntu-latest runners come with Podman preinstalled.
