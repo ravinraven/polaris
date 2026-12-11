@@ -6,7 +6,9 @@ fn main() {
 	embed_resource::compile(
 		"res/windows/application/polaris-manifest.rc",
 		embed_resource::NONE,
-	);
+	)
+	.manifest_required()
+	.unwrap();
 }
 
 #[cfg(unix)]
