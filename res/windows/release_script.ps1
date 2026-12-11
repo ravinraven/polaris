@@ -13,7 +13,9 @@ if (!(Test-Path env:POLARIS_VERSION)) {
 # $env:POLARIS_CACHE_DIR = "$INSTALL_DIR"
 # $env:POLARIS_PID_DIR = "$INSTALL_DIR"
 cargo rustc --release --features "ui" -- -o ".\target\release\polaris.exe"
+if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
 cargo rustc --release -- -o ".\target\release\polaris-cli.exe"
+if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
 
 ""
 "Creating output directory"
