@@ -13,10 +13,13 @@ runs:
   using: "composite"
   steps:
     - name: Download Polaris Web
+      # Git Bash on the Windows runner has no unzip, so this uses PowerShell
       run: |
-        curl -L -o web.zip https://github.com/ravinraven/polaris-web/releases/latest/download/web.zip
-        unzip web.zip
-      shell: bash
+        $ErrorActionPreference = 'Stop'
+        Invoke-WebRequest -Uri https://github.com/ravinraven/polaris-web/releases/latest/download/web.zip -OutFile web.zip
+        Expand-Archive -Path web.zip -DestinationPath . -Force
+        if (!(Test-Path web/index.html)) { throw 'web.zip did not contain web/index.html' }
+      shell: pwsh
     - name: Set Polaris Version
       run: echo "POLARIS_VERSION=${{ inputs.version-number }}" >> $GITHUB_ENV
       shell: bash
