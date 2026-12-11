@@ -14,7 +14,7 @@ runs:
   steps:
     - name: Download Polaris Web
       run: |
-        curl -L -o web.zip https://github.com/agersant/polaris-web/releases/latest/download/web.zip
+        curl -L -o web.zip https://github.com/ravinraven/polaris-web/releases/latest/download/web.zip
         unzip web.zip
       shell: bash
     - name: Set Polaris version

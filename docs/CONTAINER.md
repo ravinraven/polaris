@@ -1,6 +1,6 @@
 # Running Polaris in a container
 
-The [Containerfile](../Containerfile) at the root of this repository builds an OCI container image of Polaris based on [Alpine Linux](https://alpinelinux.org/). The image contains the Polaris server compiled from the source in this repository, along with the latest [web interface](https://github.com/agersant/polaris-web).
+The [Containerfile](../Containerfile) at the root of this repository builds an OCI container image of Polaris based on [Alpine Linux](https://alpinelinux.org/). The image contains the Polaris server compiled from the source in this repository, along with the latest [web interface](https://github.com/ravinraven/polaris-web).
 
 The commands below use [Podman](https://podman.io/). Podman's CLI is compatible with Docker's, so you can replace `podman` with `docker` if you prefer.
 
@@ -22,7 +22,7 @@ By default the build bundles the latest release of the web interface. To use a s
 
 ```sh
 podman build -t polaris \
-  --build-arg POLARIS_WEB_URL=https://github.com/agersant/polaris-web/releases/download/<tag>/web.zip .
+  --build-arg POLARIS_WEB_URL=https://github.com/ravinraven/polaris-web/releases/download/<tag>/web.zip .
 ```
 
 ### Pull a published image
