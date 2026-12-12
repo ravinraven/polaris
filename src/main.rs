@@ -11,6 +11,8 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 mod app;
+#[cfg(windows)]
+mod instance;
 mod options;
 mod paths;
 mod server;
@@ -18,6 +20,8 @@ mod server;
 mod test;
 mod ui;
 mod utils;
+
+const DEFAULT_PORT: u16 = 5050;
 
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
@@ -135,6 +139,18 @@ fn main() {
 		return;
 	}
 
+	// A copy that is already running owns the database: open its web interface and leave
+	#[cfg(windows)]
+	let _instance = match instance::acquire(&paths.data_dir_path) {
+		Ok(instance::Instance::First(lock)) => Some(lock),
+		Ok(instance::Instance::AlreadyRunning) => {
+			let _ = instance::open_in_browser(cli_options.port.unwrap_or(DEFAULT_PORT));
+			return;
+		}
+		// Not being able to tell is no reason not to start
+		Err(_) => None,
+	};
+
 	// Logging
 	let log_level = cli_options.log_level.unwrap_or(LevelFilter::Info);
 	if let Err(e) = init_logging(log_level, &paths.log_file_path) {
@@ -167,7 +183,7 @@ async fn async_main(cli_options: CLIOptions, paths: paths::Paths) -> Result<(), 
 	let listen_ip = cli_options
 		.bind_address
 		.unwrap_or(Ipv4Addr::UNSPECIFIED.into());
-	let port = cli_options.port.unwrap_or(5050);
+	let port = cli_options.port.unwrap_or(DEFAULT_PORT);
 	let socket_address = SocketAddr::from((listen_ip, port));
 	info!("Socket address is {:#?}", socket_address);
 
@@ -187,7 +203,7 @@ async fn async_main(cli_options: CLIOptions, paths: paths::Paths) -> Result<(), 
 	notify_ready()?;
 
 	// Run UI
-	ui::run();
+	ui::run(port);
 
 	info!("Shutting down server");
 	Ok(())
