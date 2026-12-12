@@ -99,7 +99,7 @@ pub enum Error {
 
 	#[error(transparent)]
 	NativeDatabase(#[from] Box<native_db::db_type::Error>),
-	#[error("Could not initialize database")]
+	#[error("Could not initialize database: {0}")]
 	NativeDatabaseCreation(Box<native_db::db_type::Error>),
 
 	#[error("DDNS update query failed with HTTP status code `{0}`")]
