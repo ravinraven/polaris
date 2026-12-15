@@ -273,7 +273,7 @@ pub struct NewSettings {
 	pub ddns_update_url: Option<String>,
 	/// Serves the OpenSubsonic API at `/rest`. Disabled by default.
 	pub opensubsonic_enabled: Option<bool>,
-	/// Lets users play music on Chromecast devices. Disabled by default.
+	/// Lets users play music on Google Cast devices. Disabled by default.
 	pub chromecast_enabled: Option<bool>,
 }
 
@@ -286,7 +286,7 @@ pub struct Settings {
 	/// Whether the OpenSubsonic API is served at `/rest`.
 	#[serde(default)]
 	pub opensubsonic_enabled: bool,
-	/// Whether users can play music on Chromecast devices.
+	/// Whether users can play music on Google Cast devices.
 	#[serde(default)]
 	pub chromecast_enabled: bool,
 }
@@ -896,7 +896,7 @@ pub struct GetRecentAlbumsParameters {
 	pub count: Option<usize>,
 }
 
-/// A Chromecast device Polaris can play on
+/// A Cast device Polaris can play on
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct CastDevice {
 	/// Identifies the device in other cast requests
@@ -950,7 +950,7 @@ impl From<cast::PlayerState> for CastState {
 	}
 }
 
-/// What a Chromecast device is playing for a user
+/// What a Cast device is playing for a user
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct CastSession {
 	pub device: CastDevice,
@@ -1013,7 +1013,7 @@ pub struct StartCastInput {
 pub struct SkippedCastSong {
 	#[schema(value_type = String)]
 	pub path: PathBuf,
-	#[schema(examples("format not supported by Chromecast"))]
+	#[schema(examples("format not supported by Cast devices"))]
 	pub reason: String,
 }
 

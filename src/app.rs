@@ -69,23 +69,23 @@ pub enum Error {
 	#[error("Opus streams with {0} channels are not supported")]
 	OpusChannelCount(usize),
 
-	#[error("Chromecast support is turned off")]
+	#[error("Casting is turned off")]
 	CastDisabled,
-	#[error("Chromecast device not found")]
+	#[error("Cast device not found")]
 	CastDeviceNotFound,
-	#[error("Chromecast device is in use by `{0}`")]
+	#[error("Cast device is in use by `{0}`")]
 	CastDeviceBusy(String),
 	#[error("Nothing is being cast to this device")]
 	CastSessionNotFound,
 	#[error("This cast belongs to another user")]
 	CastPermissionDenied,
-	#[error("None of the songs can be played on a Chromecast")]
+	#[error("None of the songs can be played on a Cast device")]
 	CastNothingToPlay,
 	#[error("A cast can hold at most {0} songs")]
 	CastQueueTooLong(usize),
-	#[error("Could not work out the address the Chromecast device should use to reach Polaris")]
+	#[error("Could not work out the address the Cast device should use to reach Polaris")]
 	CastServerUnreachable,
-	#[error("Chromecast device unavailable: {0}")]
+	#[error("Cast device unavailable: {0}")]
 	CastDeviceUnavailable(String),
 
 	#[error("Could not obtain random bytes from the operating system")]

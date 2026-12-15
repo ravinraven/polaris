@@ -1,4 +1,4 @@
-//! A stand-in for a Chromecast device, speaking the Cast protocol over plain TCP, for tests.
+//! A stand-in for a Cast device, speaking the Cast protocol over plain TCP, for tests.
 
 use std::io::Write;
 use std::net::{SocketAddr, TcpListener, TcpStream};

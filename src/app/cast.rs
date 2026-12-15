@@ -1,4 +1,4 @@
-//! Playing music on Chromecast devices, started from the server.
+//! Playing music on Google Cast devices, started from the server.
 //!
 //! The server finds devices on the network, connects to the one chosen by the user, and tells it
 //! to play a queue of songs by fetching them from this server. A web page or app only needs to
@@ -200,7 +200,7 @@ impl Manager {
 		if self.discover && inner.discovery.is_none() {
 			match discovery::Discovery::start() {
 				Ok(d) => inner.discovery = Some(d),
-				Err(e) => error!("Could not start looking for Chromecast devices: {e}"),
+				Err(e) => error!("Could not start looking for Cast devices: {e}"),
 			}
 		}
 		if let Some(discovery) = &inner.discovery {
@@ -272,7 +272,7 @@ impl Manager {
 				.map(str::to_lowercase)
 				.unwrap_or_default();
 			let Some(content_type) = content_type_for(&extension) else {
-				skipped.push((path, "format not supported by Chromecast"));
+				skipped.push((path, "format not supported by Cast devices"));
 				continue;
 			};
 			let artwork_path = match &song.artwork {
@@ -375,7 +375,7 @@ impl Manager {
 				manager.finish(&device_key, session_id, &status, outcome);
 			});
 		if let Err(e) = thread {
-			error!("Could not start a Chromecast session: {e}");
+			error!("Could not start a Cast session: {e}");
 			self.inner.lock().unwrap().sessions.remove(device_id);
 			return Err(Error::CastDeviceUnavailable(
 				"could not start a session".to_owned(),
@@ -536,7 +536,7 @@ fn local_address_towards(target: SocketAddr) -> Option<IpAddr> {
 	(!ip.is_unspecified()).then_some(ip)
 }
 
-/// Content types Chromecast devices can play, by file extension.
+/// Content types Cast devices can play, by file extension.
 pub fn content_type_for(extension: &str) -> Option<&'static str> {
 	match extension {
 		"mp3" => Some("audio/mpeg"),
@@ -567,7 +567,7 @@ fn parse_configured_devices(entries: &[String]) -> Vec<Device> {
 					.map(|ip| SocketAddr::new(ip, DEFAULT_PORT))
 			});
 			let Some(address) = address else {
-				warn!("Ignoring Chromecast device `{entry}`: it is not an IP address");
+				warn!("Ignoring Cast device `{entry}`: it is not an IP address");
 				return None;
 			};
 			Some(Device {

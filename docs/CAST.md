@@ -1,6 +1,6 @@
-# Playing on Chromecast
+# Playing on Cast devices
 
-Polaris can play music on Chromecast devices, and on other devices that support Google Cast (Nest and Google Home speakers, Android TV, and so on). The server does the casting: it finds the device, tells it what to play, and the device fetches the songs from Polaris by itself. A web page or app only asks for it, and can be closed afterwards.
+Polaris can play music on devices that support Google Cast: Chromecast, Google TV, Nest and Google Home speakers and displays, and TVs and speakers with Google Cast built in. The server does the casting: it finds the device, tells it what to play, and the device fetches the songs from Polaris by itself. A web page or app only asks for it, and can be closed afterwards.
 
 ## Enabling it
 
@@ -25,7 +25,7 @@ While it is off, the cast endpoints answer `404` and Polaris does not look for d
 
 ## Settings
 
-All of these go in the [configuration file](CONFIGURATION.md). Only `chromecast_enabled` can also be changed through the API.
+The setting names still start with `chromecast_`, so existing configuration files keep working. All of these go in the [configuration file](CONFIGURATION.md). Only `chromecast_enabled` can also be changed through the API.
 
 ```toml
 chromecast_enabled = true
@@ -42,7 +42,7 @@ chromecast_base_url = "http://192.168.1.10:5050"
 
 ## Using it
 
-The cast endpoints are documented in the interactive API documentation of your server (`/api-docs`, under *Chromecast*). In short:
+The cast endpoints are documented in the interactive API documentation of your server (`/api-docs`, under *Cast*). In short:
 
 | | |
 | --- | --- |
@@ -70,7 +70,7 @@ The web interface ([polaris-web](https://github.com/ravinraven/polaris-web)) has
 - **From the server**: the devices listed above. The server plays, the page only shows what is playing and sends commands. It keeps playing when the page is closed, and a page opened later picks the cast up again if the queue is the same. Shuffle and repeat are not used, and changing the queue while casting gives the device the new queue.
 - **From this browser**: the page tells a device what to play with Google's casting script, which is loaded from Google's servers the first time you choose this. It needs Chrome or Edge, and a page served over HTTPS or opened as `localhost`. Playback stops when the page is closed. The device fetches songs with a link that carries the page's session token, so the page has to be open at an address the device can reach: set it in *Settings, Preferences* if the page is open as `localhost`.
 
-Administrators turn casting from the server on in *Settings, Chromecast*.
+Administrators turn casting from the server on in *Settings, Cast*.
 
 ## Which files can be played
 
@@ -89,4 +89,4 @@ The device is given the first songs of the queue and Polaris adds the following 
 
 The protocol (messages, queue handling, TLS handshake with a certificate nobody vouches for) and the cast endpoints are covered by automated tests against a stand-in for a device that speaks the same protocol. Device discovery was checked with real mDNS announcements on the local machine (`cargo test -- --ignored`).
 
-Not verified: **playback on a real Chromecast.** No device was available during development, so behaviors that only a real device shows (how it reports its state, how it reacts when it is busy with another app, which formats a given model refuses) have not been seen. Gapless transitions between songs depend on the device. Reports of what works and what does not are welcome.
+Not verified: **playback on a real Cast device.** No device was available during development, so behaviors that only a real device shows (how it reports its state, how it reacts when it is busy with another app, which formats a given model refuses) have not been seen. Gapless transitions between songs depend on the device. Reports of what works and what does not are welcome.

@@ -73,7 +73,7 @@ pub fn router() -> OpenApiRouter<App> {
 		.routes(routes!(put_playlist, get_playlist, delete_playlist))
 		.routes(routes!(export_playlists))
 		.routes(routes!(import_playlists))
-		// Chromecast
+		// Cast
 		.routes(routes!(get_cast_devices))
 		.routes(routes!(get_cast_sessions, post_cast_session))
 		.routes(routes!(get_cast_session, delete_cast_session))
@@ -1368,15 +1368,15 @@ async fn is_admin(config_manager: &config::Manager, auth: &Auth) -> Result<bool,
 #[utoipa::path(
 	get,
 	path = "/cast/devices",
-	tag = "Chromecast",
-	description = "Lists the Chromecast devices Polaris can play on.\n\nThe server looks for devices on the network starting from the first call, so a device may take a few seconds to show up.",
+	tag = "Cast",
+	description = "Lists the Google Cast devices Polaris can play on.\n\nThe server looks for devices on the network starting from the first call, so a device may take a few seconds to show up.",
 	security(
 		("auth_token" = []),
 		("auth_query_param" = []),
 	),
 	responses(
 		(status = 200, body = Vec<dto::CastDevice>),
-		(status = 404, description = "Chromecast support is turned off"),
+		(status = 404, description = "Casting is turned off"),
 	),
 )]
 async fn get_cast_devices(
@@ -1390,7 +1390,7 @@ async fn get_cast_devices(
 #[utoipa::path(
 	get,
 	path = "/cast/sessions",
-	tag = "Chromecast",
+	tag = "Cast",
 	description = "Lists what is being cast. Users see their own casts, administrators see all of them.",
 	security(
 		("auth_token" = []),
@@ -1398,7 +1398,7 @@ async fn get_cast_devices(
 	),
 	responses(
 		(status = 200, body = Vec<dto::CastSession>),
-		(status = 404, description = "Chromecast support is turned off"),
+		(status = 404, description = "Casting is turned off"),
 	),
 )]
 async fn get_cast_sessions(
@@ -1417,8 +1417,8 @@ async fn get_cast_sessions(
 #[utoipa::path(
 	post,
 	path = "/cast/sessions",
-	tag = "Chromecast",
-	description = "Plays songs on a Chromecast device, replacing what it was playing.\n\nThe device is reached in the background, so the session is usually `Connecting` in the answer. Poll the session to follow it. Songs the device cannot play (for example `ape`, `mpc`, `aiff` and `mka` files) are left out and listed in `skipped`.",
+	tag = "Cast",
+	description = "Plays songs on a Cast device, replacing what it was playing.\n\nThe device is reached in the background, so the session is usually `Connecting` in the answer. Poll the session to follow it. Songs the device cannot play (for example `ape`, `mpc`, `aiff` and `mka` files) are left out and listed in `skipped`.",
 	security(
 		("auth_token" = []),
 		("auth_query_param" = []),
@@ -1427,7 +1427,7 @@ async fn get_cast_sessions(
 	responses(
 		(status = 200, body = dto::StartCastOutput),
 		(status = 400, description = "Nothing can be played, or too many songs"),
-		(status = 404, description = "Chromecast support is turned off, or unknown device"),
+		(status = 404, description = "Casting is turned off, or unknown device"),
 		(status = 409, description = "The device is being used by someone else"),
 	),
 )]
@@ -1470,7 +1470,7 @@ async fn post_cast_session(
 #[utoipa::path(
 	get,
 	path = "/cast/sessions/{device_id}",
-	tag = "Chromecast",
+	tag = "Cast",
 	description = "Returns what a device is playing. A cast that just ended stays visible for two minutes, with `ended` set and the reason in `error` if it failed.",
 	security(
 		("auth_token" = []),
@@ -1500,7 +1500,7 @@ async fn get_cast_session(
 #[utoipa::path(
 	delete,
 	path = "/cast/sessions/{device_id}",
-	tag = "Chromecast",
+	tag = "Cast",
 	description = "Stops playing on a device.",
 	security(
 		("auth_token" = []),
@@ -1527,7 +1527,7 @@ async fn delete_cast_session(
 #[utoipa::path(
 	post,
 	path = "/cast/sessions/{device_id}/control",
-	tag = "Chromecast",
+	tag = "Cast",
 	description = "Plays, pauses, seeks, changes song or volume on a device.\n\nThe command is sent to the device in the background. Read the session to see its effect.",
 	security(
 		("auth_token" = []),

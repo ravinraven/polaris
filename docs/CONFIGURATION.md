@@ -20,7 +20,7 @@ The configuration file uses the [TOML](https://toml.io/) format. Everything in t
 album_art_pattern = "Folder.(jpeg|jpg|png)"
 # A URL Polaris will regularly make requests to in order to update Dynamic DNS
 ddns_url = "https://example.com?token=foobar"
-# Lets users play music on Chromecast devices (off by default). See CHROMECAST.md for the related
+# Lets users play music on Google Cast devices (off by default). See CAST.md for the related
 # chromecast_devices and chromecast_base_url settings.
 chromecast_enabled = true
 
