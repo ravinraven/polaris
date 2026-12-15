@@ -26,3 +26,6 @@ release
 
 # macOS
 .DS_Store
+
+# Editor settings
+.vscode
