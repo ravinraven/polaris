@@ -15,6 +15,8 @@ use std::ops::RangeInclusive;
 use std::path::{Component, Path, PathBuf};
 
 use id3::{Frame, TagLike, Version};
+use rand::rngs::SysRng;
+use rand::TryRng;
 use tokio::task::spawn_blocking;
 
 use crate::app::{config, index, Error};
@@ -626,21 +628,34 @@ fn write_fixed_tag(
 	tag: &id3::Tag,
 	version: Version,
 ) -> Result<PathBuf, String> {
+	// Replacing a link with a regular file would break it, and its target may be anywhere.
+	let is_link = std::fs::symlink_metadata(real_path)
+		.map(|m| m.file_type().is_symlink())
+		.map_err(|e| format!("Could not read the file: {e}"))?;
+	if is_link {
+		return Err("The file is a symbolic link".to_owned());
+	}
+
 	if let Some(parent) = backup_path.parent() {
 		std::fs::create_dir_all(parent)
 			.map_err(|e| format!("Could not create backup folder: {e}"))?;
 	}
-	std::fs::copy(real_path, backup_path)
+	copy_to_new_file(real_path, backup_path)
 		.map_err(|e| format!("Could not back up the file: {e}"))?;
 
 	let file_name = real_path
 		.file_name()
 		.map(|n| n.to_string_lossy().into_owned())
 		.unwrap_or_default();
-	let temp_path = real_path.with_file_name(format!(".{file_name}.polaris-retag.tmp"));
+	let mut suffix = [0u8; 8];
+	SysRng
+		.try_fill_bytes(&mut suffix)
+		.map_err(|_| "No randomness available for a temporary file name".to_owned())?;
+	let suffix: String = suffix.iter().map(|b| format!("{b:02x}")).collect();
+	let temp_path = real_path.with_file_name(format!(".{file_name}.{suffix}.polaris-retag.tmp"));
 
 	let result = (|| {
-		std::fs::copy(real_path, &temp_path)
+		copy_to_new_file(real_path, &temp_path)
 			.map_err(|e| format!("Could not copy the file: {e}"))?;
 		tag.write_to_path(&temp_path, version)
 			.map_err(|e| format!("Could not write the tag: {e}"))?;
@@ -669,9 +684,61 @@ fn write_fixed_tag(
 	result.map(|_| backup_path.to_owned())
 }
 
+/// Copies `source` to `destination`, which must not exist yet. Unlike `std::fs::copy`, this
+/// never writes through a file or link that someone else placed at `destination`.
+fn copy_to_new_file(source: &Path, destination: &Path) -> std::io::Result<()> {
+	let mut input = std::fs::File::open(source)?;
+	let mut output = std::fs::OpenOptions::new()
+		.write(true)
+		.create_new(true)
+		.open(destination)?;
+	std::io::copy(&mut input, &mut output)?;
+	output.set_permissions(input.metadata()?.permissions())?;
+	output.sync_all()
+}
+
 #[cfg(test)]
 mod test {
 	use super::*;
+
+	#[cfg(unix)]
+	#[test]
+	fn copy_to_new_file_never_writes_through_a_link() {
+		let dir = crate::test::prepare_test_directory("tag_repair_copy_to_new_file");
+		let source = dir.join("source.mp3");
+		let victim = dir.join("victim.txt");
+		let planted = dir.join("planted.tmp");
+		std::fs::write(&source, b"song").unwrap();
+		std::fs::write(&victim, b"precious").unwrap();
+		std::os::unix::fs::symlink(&victim, &planted).unwrap();
+
+		assert!(copy_to_new_file(&source, &planted).is_err());
+		assert_eq!(std::fs::read(&victim).unwrap(), b"precious");
+
+		let fresh = dir.join("fresh.mp3");
+		copy_to_new_file(&source, &fresh).unwrap();
+		assert_eq!(std::fs::read(&fresh).unwrap(), b"song");
+	}
+
+	#[cfg(unix)]
+	#[test]
+	fn write_fixed_tag_refuses_links() {
+		let dir = crate::test::prepare_test_directory("tag_repair_refuses_links");
+		let target = dir.join("target.mp3");
+		let link = dir.join("link.mp3");
+		std::fs::write(&target, b"song").unwrap();
+		std::os::unix::fs::symlink(&target, &link).unwrap();
+
+		let result = write_fixed_tag(
+			&link,
+			&dir.join("backup.mp3"),
+			&id3::Tag::new(),
+			Version::Id3v23,
+		);
+		assert!(result.unwrap_err().contains("symbolic link"));
+		assert_eq!(std::fs::read(&target).unwrap(), b"song");
+		assert!(!dir.join("backup.mp3").exists());
+	}
 
 	const THAI: Option<LegacyEncoding> = Some(LegacyEncoding::Thai);
 	/// Titles from a real library
