@@ -21,7 +21,7 @@ fn control(action: CastAction) -> CastControlInput {
 	}
 }
 
-/// A server with Chromecast turned on and a fake device configured, ready for a regular user.
+/// A server with casting turned on and a fake device configured, ready for a regular user.
 async fn setup(test_name: &str, device: &FakeDevice) -> ServiceType {
 	let config = format!(
 		"chromecast_enabled = true\nchromecast_devices = [\"Kitchen={}\"]\n",

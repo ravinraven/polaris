@@ -1,4 +1,4 @@
-//! The links a Chromecast device uses to fetch songs and cover art.
+//! The links a Cast device uses to fetch songs and cover art.
 //!
 //! Devices cannot send credentials, so these are not behind the usual authentication. Instead,
 //! each cast session has a random token in the `t` parameter of the links it hands to the device.

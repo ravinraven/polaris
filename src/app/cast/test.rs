@@ -588,7 +588,7 @@ mod manager {
 	}
 
 	#[tokio::test]
-	async fn leaves_out_what_a_chromecast_cannot_play() {
+	async fn leaves_out_what_a_cast_device_cannot_play() {
 		let device = FakeDevice::start();
 		let (manager, _ctx) = manager_for(
 			test_name!(),
@@ -626,7 +626,7 @@ mod manager {
 		assert_eq!(skipped.len(), 4);
 		assert!(skipped.contains(&(
 			"formats/sample.ape".to_owned(),
-			"format not supported by Chromecast"
+			"format not supported by Cast devices"
 		)));
 		assert!(skipped.contains(&("formats/does-not-exist.mp3".to_owned(), "not found")));
 
@@ -832,7 +832,7 @@ mod manager {
 }
 
 #[test]
-fn only_formats_chromecasts_play_are_castable() {
+fn only_formats_cast_devices_play_are_castable() {
 	for supported in ["mp3", "m4a", "m4b", "flac", "ogg", "opus", "wav", "webm"] {
 		assert!(content_type_for(supported).is_some(), "{supported}");
 	}

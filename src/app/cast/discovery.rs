@@ -124,7 +124,7 @@ mod test {
 
 	use super::*;
 
-	/// Announces a device the way a Chromecast does, and checks that it is found. This sends
+	/// Announces a device the way a Cast device does, and checks that it is found. This sends
 	/// multicast packets, so it is skipped by default: run it with `cargo test -- --ignored`.
 	#[test]
 	#[ignore = "needs multicast networking"]
