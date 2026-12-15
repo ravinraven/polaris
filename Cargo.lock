@@ -2510,6 +2510,7 @@ dependencies = [
  "crc32fast",
  "daemonize",
  "embed-resource",
+ "encoding_rs",
  "enum-map",
  "form_urlencoded",
  "getopts",

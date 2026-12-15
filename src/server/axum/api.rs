@@ -16,7 +16,10 @@ use tower_http::{compression::CompressionLayer, CompressionLevel};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-	app::{auth, cast, config, ddns, index, peaks, playlist, scanner, state, thumbnail, App},
+	app::{
+		auth, cast, config, ddns, index, peaks, playlist, scanner, state, tag_repair, thumbnail,
+		App,
+	},
 	server::{
 		dto, error::APIError, APIMajorVersion, API_ARRAY_SEPARATOR, API_MAJOR_VERSION,
 		API_MINOR_VERSION,
@@ -34,6 +37,9 @@ pub fn router() -> OpenApiRouter<App> {
 		.routes(routes!(get_mount_dirs, put_mount_dirs))
 		.routes(routes!(post_trigger_index))
 		.routes(routes!(get_index_status))
+		.routes(routes!(put_rename_file))
+		.routes(routes!(get_tag_issues))
+		.routes(routes!(post_retag))
 		// User management
 		.routes(routes!(post_auth))
 		.routes(routes!(post_user))
@@ -494,6 +500,170 @@ async fn post_trigger_index(
 ) -> Result<(), APIError> {
 	scanner.try_trigger_scan();
 	Ok(())
+}
+
+#[utoipa::path(
+	put,
+	path = "/rename",
+	tag = "Configuration",
+	description = "Renames a music file on disk and updates the database accordingly.\n\nThe file stays in its directory. Playlists and OpenSubsonic IDs (stars, ratings, bookmarks) follow the file to its new name. A collection scan is triggered afterwards.",
+	security(
+		("auth_token" = []),
+		("auth_query_param" = []),
+	),
+	request_body = dto::RenameFileInput,
+	responses(
+		(status = 200, body = dto::RenameFileOutput),
+		(status = 400),
+		(status = 403),
+		(status = 404),
+		(status = 409),
+	)
+)]
+async fn put_rename_file(
+	_admin_rights: AdminRights,
+	State(config_manager): State<config::Manager>,
+	State(state_manager): State<state::Manager>,
+	State(playlist_manager): State<playlist::Manager>,
+	State(scanner): State<scanner::Scanner>,
+	Json(input): Json<dto::RenameFileInput>,
+) -> Result<Json<dto::RenameFileOutput>, APIError> {
+	let new_name = input.new_name.trim();
+	let is_valid_name = !new_name.is_empty()
+		&& new_name != "."
+		&& new_name != ".."
+		&& !new_name.contains(['/', '\\', '\0']);
+	if !is_valid_name {
+		return Err(APIError::InvalidFileName);
+	}
+
+	// The mount point itself is not a file, so there must be a parent inside a mount.
+	let virtual_parent = match input.path.parent() {
+		Some(p) if !p.as_os_str().is_empty() => p.to_owned(),
+		_ => return Err(APIError::NotAFile),
+	};
+	let new_virtual_path = virtual_parent.join(new_name);
+
+	let old_real_path = config_manager.resolve_virtual_path(&input.path).await?;
+	let new_real_path = config_manager
+		.resolve_virtual_path(&new_virtual_path)
+		.await?;
+
+	let metadata = tokio::fs::symlink_metadata(&old_real_path)
+		.await
+		.map_err(|_| APIError::SongNotFound)?;
+	if !metadata.is_file() {
+		return Err(APIError::NotAFile);
+	}
+	if old_real_path == new_real_path {
+		return Ok(Json(dto::RenameFileOutput { path: input.path }));
+	}
+
+	// Renaming over an existing file would silently destroy it. Case-only renames on
+	// case-insensitive file systems look like a collision but are the same file.
+	let collides = tokio::fs::try_exists(&new_real_path).await.unwrap_or(true)
+		&& !same_file_ignoring_case(&old_real_path, &new_real_path);
+	if collides {
+		return Err(APIError::FileAlreadyExists);
+	}
+
+	tokio::fs::rename(&old_real_path, &new_real_path)
+		.await
+		.map_err(|e| APIError::Io(old_real_path.clone(), e))?;
+
+	// The file is already renamed: keep going even if a step fails, the scan below will at
+	// least bring the collection index back in line.
+	let old_key = input.path.to_string_lossy().into_owned();
+	let new_key = new_virtual_path.to_string_lossy().into_owned();
+	let db_result: Result<(), APIError> = async {
+		state_manager
+			.rekey_id(state::ObjectKind::Song, &old_key, &new_key)
+			.await?;
+		playlist_manager
+			.rename_song(input.path.clone(), new_virtual_path.clone())
+			.await?;
+		Ok(())
+	}
+	.await;
+	scanner.try_trigger_scan();
+	db_result?;
+
+	Ok(Json(dto::RenameFileOutput {
+		path: new_virtual_path,
+	}))
+}
+
+#[utoipa::path(
+	get,
+	path = "/tag_issues",
+	tag = "Configuration",
+	description = "Lists songs whose tags were saved in another encoding but labelled as Latin-1. Text saved as UTF-8 (eg. `CafÃ©` instead of `Café`) is always detected. Text saved in a legacy codepage (eg. `»ÅÒÂ·Ò§` instead of `ปลายทาง`, Thai) is detected for the codepage given in `encoding`, or for every supported codepage with `auto`. The same bytes are often valid in several codepages: with `auto`, each plausible reading is listed, and one is suggested only when the file name confirms it or no other reading fits.\n\nThis only inspects the collection index: no file is read or modified.",
+	security(
+		("auth_token" = []),
+		("auth_query_param" = []),
+	),
+	params(dto::TagIssuesParameters),
+	responses(
+		(status = 200, body = Vec<dto::TagIssue>),
+		(status = 403),
+	)
+)]
+async fn get_tag_issues(
+	_admin_rights: AdminRights,
+	State(index_manager): State<index::Manager>,
+	Query(params): Query<dto::TagIssuesParameters>,
+) -> Result<Json<Vec<dto::TagIssue>>, APIError> {
+	let issues = tag_repair::scan(&index_manager, (&params).into()).await?;
+	Ok(Json(issues.into_iter().map(Into::into).collect()))
+}
+
+const MAX_RETAG_FILES: usize = 1000;
+
+#[utoipa::path(
+	post,
+	path = "/retag",
+	tag = "Configuration",
+	description = "Repairs tags that were saved in another encoding but labelled as Latin-1 (see `/tag_issues`), by rewriting them as Unicode. Only MP3 files are supported.\n\nEach file names the codepage to read it with (`auto` is not accepted here: pick a candidate from `/tag_issues`). The fixes are recomputed from each file, never taken from the request. With `dry_run` (the default) nothing is written. Otherwise each file is copied to a backup folder in the Polaris data directory before it is modified, and a collection scan is triggered afterwards.",
+	security(
+		("auth_token" = []),
+		("auth_query_param" = []),
+	),
+	request_body = dto::RetagInput,
+	responses(
+		(status = 200, body = Vec<dto::RetagResult>),
+		(status = 400),
+		(status = 403),
+	)
+)]
+async fn post_retag(
+	_admin_rights: AdminRights,
+	State(tag_repair_manager): State<tag_repair::Manager>,
+	State(scanner): State<scanner::Scanner>,
+	Json(input): Json<dto::RetagInput>,
+) -> Result<Json<Vec<dto::RetagResult>>, APIError> {
+	if input.files.len() > MAX_RETAG_FILES {
+		return Err(APIError::TooManyFiles(MAX_RETAG_FILES));
+	}
+	let files = input
+		.files
+		.into_iter()
+		.map(|f| (f.path, f.encoding.map(Into::into)))
+		.collect();
+	let results = tag_repair_manager.repair(files, input.dry_run).await;
+	if results
+		.iter()
+		.any(|r| r.status == tag_repair::RepairStatus::Fixed)
+	{
+		scanner.try_trigger_scan();
+	}
+	Ok(Json(results.into_iter().map(Into::into).collect()))
+}
+
+fn same_file_ignoring_case(a: &std::path::Path, b: &std::path::Path) -> bool {
+	match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+		(Ok(a), Ok(b)) => a == b,
+		_ => false,
+	}
 }
 
 #[utoipa::path(

@@ -18,6 +18,7 @@ pub mod peaks;
 pub mod playlist;
 pub mod scanner;
 pub mod state;
+pub mod tag_repair;
 pub mod thumbnail;
 
 #[cfg(test)]
@@ -194,6 +195,7 @@ pub struct App {
 	pub peaks_manager: peaks::Manager,
 	pub playlist_manager: playlist::Manager,
 	pub state_manager: state::Manager,
+	pub tag_repair_manager: tag_repair::Manager,
 	pub thumbnail_manager: thumbnail::Manager,
 }
 
@@ -225,6 +227,10 @@ impl App {
 		let playlist_manager =
 			playlist::Manager::new(config_manager.clone(), index_manager.clone(), ndb_manager);
 		let thumbnail_manager = thumbnail::Manager::new(thumbnails_dir_path);
+		let tag_repair_manager = tag_repair::Manager::new(
+			config_manager.clone(),
+			paths.data_dir_path.join("tag_backups"),
+		);
 		let cast_manager = cast::Manager::new(
 			config_manager.clone(),
 			index_manager.clone(),
@@ -242,6 +248,7 @@ impl App {
 			peaks_manager,
 			playlist_manager,
 			state_manager,
+			tag_repair_manager,
 			thumbnail_manager,
 		};
 

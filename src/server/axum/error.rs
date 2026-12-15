@@ -54,6 +54,10 @@ impl IntoResponse for APIError {
 			}
 			APIError::OwnAdminPrivilegeRemoval => StatusCode::CONFLICT,
 			APIError::PasswordHashing => StatusCode::INTERNAL_SERVER_ERROR,
+			APIError::InvalidFileName => StatusCode::BAD_REQUEST,
+			APIError::FileAlreadyExists => StatusCode::CONFLICT,
+			APIError::NotAFile => StatusCode::BAD_REQUEST,
+			APIError::TooManyFiles(_) => StatusCode::BAD_REQUEST,
 			APIError::PlaylistNotFound => StatusCode::NOT_FOUND,
 			APIError::PlaylistExportError => StatusCode::INTERNAL_SERVER_ERROR,
 			APIError::PlaylistImportError => StatusCode::BAD_REQUEST,

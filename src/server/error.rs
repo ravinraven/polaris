@@ -91,6 +91,14 @@ pub enum APIError {
 	OwnAdminPrivilegeRemoval,
 	#[error("Could not hash password")]
 	PasswordHashing,
+	#[error("Invalid file name")]
+	InvalidFileName,
+	#[error("A file with that name already exists")]
+	FileAlreadyExists,
+	#[error("Only files can be renamed")]
+	NotAFile,
+	#[error("At most {0} files can be handled at once")]
+	TooManyFiles(usize),
 	#[error("Playlist not found")]
 	PlaylistNotFound,
 	#[error("Playlist export error")]

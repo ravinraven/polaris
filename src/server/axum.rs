@@ -96,6 +96,12 @@ impl FromRef<App> for app::state::Manager {
 	}
 }
 
+impl FromRef<App> for app::tag_repair::Manager {
+	fn from_ref(app: &App) -> Self {
+		app.tag_repair_manager.clone()
+	}
+}
+
 impl FromRef<App> for app::thumbnail::Manager {
 	fn from_ref(app: &App) -> Self {
 		app.thumbnail_manager.clone()
