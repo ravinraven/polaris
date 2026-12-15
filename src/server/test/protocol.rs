@@ -1,7 +1,7 @@
 use http::{Method, Request};
 use percent_encoding::{percent_encode, NON_ALPHANUMERIC};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::server::dto;
 use crate::server::dto::ThumbnailSize;
@@ -147,6 +147,45 @@ pub fn trigger_index() -> Request<()> {
 		.method(Method::POST)
 		.uri("/api/trigger_index")
 		.body(())
+		.unwrap()
+}
+
+pub fn tag_issues(query: Option<&str>) -> Request<()> {
+	let uri = match query {
+		Some(q) => format!("/api/tag_issues?{q}"),
+		None => "/api/tag_issues".to_owned(),
+	};
+	Request::builder()
+		.method(Method::GET)
+		.uri(uri)
+		.body(())
+		.unwrap()
+}
+
+pub fn retag(
+	paths: Vec<PathBuf>,
+	encoding: Option<dto::LegacyEncoding>,
+	dry_run: bool,
+) -> Request<dto::RetagInput> {
+	let files = paths
+		.into_iter()
+		.map(|path| dto::RetagFile { path, encoding })
+		.collect();
+	Request::builder()
+		.method(Method::POST)
+		.uri("/api/retag")
+		.body(dto::RetagInput { files, dry_run })
+		.unwrap()
+}
+
+pub fn rename_file(path: &Path, new_name: &str) -> Request<dto::RenameFileInput> {
+	Request::builder()
+		.method(Method::PUT)
+		.uri("/api/rename")
+		.body(dto::RenameFileInput {
+			path: path.to_owned(),
+			new_name: new_name.to_owned(),
+		})
 		.unwrap()
 }
 

@@ -19,6 +19,8 @@ mod collection;
 mod docs;
 mod media;
 mod playlist;
+mod rename;
+mod retag;
 mod search;
 mod settings;
 mod subsonic;

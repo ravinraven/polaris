@@ -13,6 +13,7 @@ branca = "0.10.2"
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 chumsky = "0.14"
 crc32fast = "1.5.4"
+encoding_rs = "0.8.44"
 enum-map = { version = "3", features = ["serde"] }
 form_urlencoded = "1"
 getopts = "0.2.24"

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::app::{cast, config, index, peaks, playlist, scanner, state, thumbnail};
+use crate::app::{cast, config, index, peaks, playlist, scanner, state, tag_repair, thumbnail};
 use std::{collections::HashMap, convert::From, path::PathBuf, time::UNIX_EPOCH};
 
 #[derive(PartialEq, Eq, Debug, Serialize, Deserialize, ToSchema)]
@@ -616,6 +616,252 @@ impl From<index::Album> for Album {
 			songs,
 		}
 	}
+}
+
+/// A legacy codepage that tags may have been saved in. Text saved as UTF-8 but labelled as
+/// Latin-1 is always repaired, whichever codepage is chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LegacyEncoding {
+	/// Windows-874 / TIS-620
+	Thai,
+	/// Windows-1251
+	Cyrillic,
+	/// Windows-1253
+	Greek,
+	/// Windows-1255
+	Hebrew,
+	/// Windows-1256
+	Arabic,
+	/// Shift_JIS
+	Japanese,
+	/// GBK / GB2312
+	ChineseSimplified,
+	/// Big5
+	ChineseTraditional,
+	/// EUC-KR
+	Korean,
+}
+
+impl From<LegacyEncoding> for tag_repair::LegacyEncoding {
+	fn from(e: LegacyEncoding) -> Self {
+		match e {
+			LegacyEncoding::Thai => Self::Thai,
+			LegacyEncoding::Cyrillic => Self::Cyrillic,
+			LegacyEncoding::Greek => Self::Greek,
+			LegacyEncoding::Hebrew => Self::Hebrew,
+			LegacyEncoding::Arabic => Self::Arabic,
+			LegacyEncoding::Japanese => Self::Japanese,
+			LegacyEncoding::ChineseSimplified => Self::ChineseSimplified,
+			LegacyEncoding::ChineseTraditional => Self::ChineseTraditional,
+			LegacyEncoding::Korean => Self::Korean,
+		}
+	}
+}
+
+impl From<tag_repair::LegacyEncoding> for LegacyEncoding {
+	fn from(e: tag_repair::LegacyEncoding) -> Self {
+		match e {
+			tag_repair::LegacyEncoding::Thai => Self::Thai,
+			tag_repair::LegacyEncoding::Cyrillic => Self::Cyrillic,
+			tag_repair::LegacyEncoding::Greek => Self::Greek,
+			tag_repair::LegacyEncoding::Hebrew => Self::Hebrew,
+			tag_repair::LegacyEncoding::Arabic => Self::Arabic,
+			tag_repair::LegacyEncoding::Japanese => Self::Japanese,
+			tag_repair::LegacyEncoding::ChineseSimplified => Self::ChineseSimplified,
+			tag_repair::LegacyEncoding::ChineseTraditional => Self::ChineseTraditional,
+			tag_repair::LegacyEncoding::Korean => Self::Korean,
+		}
+	}
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, IntoParams, ToSchema)]
+pub struct TagIssuesParameters {
+	/// Try every supported codepage and report each plausible reading. Takes precedence
+	/// over `encoding`.
+	#[serde(default)]
+	pub auto: bool,
+	/// The legacy codepage to look for, if any
+	pub encoding: Option<LegacyEncoding>,
+}
+
+impl From<&TagIssuesParameters> for tag_repair::Detection {
+	fn from(p: &TagIssuesParameters) -> Self {
+		match (p.auto, p.encoding) {
+			(true, _) => Self::Auto,
+			(false, Some(e)) => Self::Codepage(e.into()),
+			(false, None) => Self::Utf8Only,
+		}
+	}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TagField {
+	Title,
+	Artist,
+	AlbumArtist,
+	Album,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TagIssueConfidence {
+	/// The corrected text also appears in the file name
+	High,
+	/// The text decodes cleanly as Thai but nothing else confirms it
+	Medium,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct TagFix {
+	pub field: TagField,
+	#[schema(examples("»ÅÒÂ·Ò§"))]
+	pub current: String,
+	#[schema(examples("ปลายทาง"))]
+	pub proposed: String,
+	/// The encoding the original bytes were decoded with
+	#[schema(examples("UTF-8", "windows-874", "Shift_JIS"))]
+	pub decoded_as: String,
+}
+
+/// One plausible reading of a song's broken tags
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct TagIssueCandidate {
+	/// The legacy codepage this reading uses. Absent when it only repairs UTF-8 text.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub encoding: Option<LegacyEncoding>,
+	pub confidence: TagIssueConfidence,
+	pub fixes: Vec<TagFix>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct TagIssue {
+	#[schema(value_type = String, examples("my_music/destiny.mp3"))]
+	pub path: PathBuf,
+	/// Every plausible reading (at least one). There are several only with `auto`.
+	pub candidates: Vec<TagIssueCandidate>,
+	/// Index in `candidates` of the reading to use. Absent when the readings are too
+	/// ambiguous to pick one: an administrator has to choose.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub suggested: Option<usize>,
+}
+
+impl From<tag_repair::TagIssue> for TagIssue {
+	fn from(i: tag_repair::TagIssue) -> Self {
+		Self {
+			path: i.path,
+			candidates: i
+				.candidates
+				.into_iter()
+				.map(|c| TagIssueCandidate {
+					encoding: c.encoding.map(Into::into),
+					confidence: match c.confidence {
+						tag_repair::Confidence::High => TagIssueConfidence::High,
+						tag_repair::Confidence::Medium => TagIssueConfidence::Medium,
+					},
+					fixes: c.fixes.into_iter().map(Into::into).collect(),
+				})
+				.collect(),
+			suggested: i.suggested,
+		}
+	}
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RetagFile {
+	#[schema(value_type = String, examples("my_music/destiny.mp3"))]
+	pub path: PathBuf,
+	/// The legacy codepage to read this file's broken text with (the `encoding` of the
+	/// chosen candidate). Absent to only repair UTF-8 text.
+	#[serde(default)]
+	pub encoding: Option<LegacyEncoding>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RetagInput {
+	pub files: Vec<RetagFile>,
+	/// Only report what would change. Defaults to `true`: writing must be asked for explicitly.
+	#[serde(default = "default_true")]
+	pub dry_run: bool,
+}
+
+fn default_true() -> bool {
+	true
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RetagStatus {
+	WouldFix,
+	Fixed,
+	NothingToFix,
+	Unsupported,
+	Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RetagResult {
+	#[schema(value_type = String, examples("my_music/destiny.mp3"))]
+	pub path: PathBuf,
+	pub status: RetagStatus,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub error: Option<String>,
+	pub fixes: Vec<TagFix>,
+	/// Where the original file was copied on the server before it was modified
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	#[schema(value_type = Option<String>)]
+	pub backup_path: Option<PathBuf>,
+}
+
+impl From<tag_repair::FileRepair> for RetagResult {
+	fn from(r: tag_repair::FileRepair) -> Self {
+		let (status, error) = match r.status {
+			tag_repair::RepairStatus::WouldFix => (RetagStatus::WouldFix, None),
+			tag_repair::RepairStatus::Fixed => (RetagStatus::Fixed, None),
+			tag_repair::RepairStatus::NothingToFix => (RetagStatus::NothingToFix, None),
+			tag_repair::RepairStatus::Unsupported => (RetagStatus::Unsupported, None),
+			tag_repair::RepairStatus::Failed(e) => (RetagStatus::Failed, Some(e)),
+		};
+		Self {
+			path: r.path,
+			status,
+			error,
+			fixes: r.fixes.into_iter().map(Into::into).collect(),
+			backup_path: r.backup_path,
+		}
+	}
+}
+
+impl From<tag_repair::FieldFix> for TagFix {
+	fn from(f: tag_repair::FieldFix) -> Self {
+		Self {
+			field: match f.field {
+				tag_repair::Field::Title => TagField::Title,
+				tag_repair::Field::Artist => TagField::Artist,
+				tag_repair::Field::AlbumArtist => TagField::AlbumArtist,
+				tag_repair::Field::Album => TagField::Album,
+			},
+			current: f.current,
+			proposed: f.proposed,
+			decoded_as: f.decoded_as.to_owned(),
+		}
+	}
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RenameFileInput {
+	#[schema(value_type = String, examples("my_music/destiny.mp3"))]
+	pub path: PathBuf,
+	/// New file name (not a path). Must not contain `/` or `\\`.
+	#[schema(examples("destiny_remastered.mp3"))]
+	pub new_name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RenameFileOutput {
+	#[schema(value_type = String, examples("my_music/destiny_remastered.mp3"))]
+	pub path: PathBuf,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize, ToSchema)]

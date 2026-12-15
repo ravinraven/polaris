@@ -205,6 +205,42 @@ impl Manager {
 		.map_err(|e| Error::NativeDatabase(Box::new(e)))
 	}
 
+	/// Points every playlist entry of `old` (a virtual path) at `new`, for all owners.
+	/// Returns how many playlists were changed.
+	pub async fn rename_song(&self, old: PathBuf, new: PathBuf) -> Result<usize, Error> {
+		spawn_blocking({
+			let manager = self.clone();
+			move || {
+				let transaction = manager.db.rw_transaction()?;
+				let playlists = transaction
+					.scan()
+					.primary::<PlaylistModel>()?
+					.all()?
+					.filter_map(|p| p.ok())
+					.filter(|p| p.virtual_paths.contains(&old))
+					.collect::<Vec<_>>();
+				let changed = playlists.len();
+				for playlist in playlists {
+					let mut updated = PlaylistModel {
+						owner: playlist.owner.clone(),
+						name: playlist.name.clone(),
+						duration: playlist.duration,
+						num_songs_by_genre: playlist.num_songs_by_genre.clone(),
+						virtual_paths: playlist.virtual_paths.clone(),
+					};
+					for path in updated.virtual_paths.iter_mut().filter(|p| **p == old) {
+						*path = new.clone();
+					}
+					transaction.update(playlist, updated)?;
+				}
+				transaction.commit()?;
+				Ok(changed)
+			}
+		})
+		.await?
+		.map_err(|e| Error::NativeDatabase(Box::new(e)))
+	}
+
 	pub async fn read_playlist(&self, name: &str, owner: &str) -> Result<Playlist, Error> {
 		spawn_blocking({
 			let manager = self.clone();
@@ -328,7 +364,9 @@ impl Manager {
 
 		for (filename, data) in m3us {
 			let playlist = parse_m3u(&data);
-			let title = playlist.title.unwrap_or_else(|| title_from_filename(&filename));
+			let title = playlist
+				.title
+				.unwrap_or_else(|| title_from_filename(&filename));
 
 			let mut virtual_paths = Vec::with_capacity(playlist.songs.len());
 			let mut skipped = Vec::new();
@@ -467,7 +505,10 @@ fn extinf_label(song: &index::Song, path: &std::path::Path) -> String {
 /// Text of a playlist file: UTF-8, with or without a byte order mark.
 fn decode_text(data: Vec<u8>) -> Result<String, std::string::FromUtf8Error> {
 	let text = String::from_utf8(data)?;
-	Ok(text.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(text))
+	Ok(text
+		.strip_prefix('\u{feff}')
+		.map(str::to_owned)
+		.unwrap_or(text))
 }
 
 fn title_from_filename(filename: &str) -> String {
@@ -794,8 +835,12 @@ mod test {
 		]);
 		// Another machine's folders, other separators and case
 		assert_eq!(
-			library.find(&PathBuf::from("D:\\Music\\khemmis\\HUNTED\\01 - above the water.MP3")),
-			Some(PathBuf::from("root/Khemmis/Hunted/01 - Above The Water.mp3"))
+			library.find(&PathBuf::from(
+				"D:\\Music\\khemmis\\HUNTED\\01 - above the water.MP3"
+			)),
+			Some(PathBuf::from(
+				"root/Khemmis/Hunted/01 - Above The Water.mp3"
+			))
 		);
 		// Relative to wherever the playlist was
 		assert_eq!(
@@ -803,7 +848,10 @@ mod test {
 			Some(PathBuf::from("root/Khemmis/Hunted/02 - Candlelight.mp3"))
 		);
 		// The same folder and file name under two artists cannot be told apart...
-		assert_eq!(library.find(&PathBuf::from("Hunted/02 - Candlelight.mp3")), None);
+		assert_eq!(
+			library.find(&PathBuf::from("Hunted/02 - Candlelight.mp3")),
+			None
+		);
 		// ...unless more of the path is there
 		assert_eq!(
 			library.find(&PathBuf::from("/x/Other/Hunted/02 - Candlelight.mp3")),
@@ -811,7 +859,10 @@ mod test {
 		);
 		// A file name alone says too little, and unknown songs are not found
 		assert_eq!(library.find(&PathBuf::from("02 - Candlelight.mp3")), None);
-		assert_eq!(library.find(&PathBuf::from("Khemmis/Hunted/06 - Nothing.mp3")), None);
+		assert_eq!(
+			library.find(&PathBuf::from("Khemmis/Hunted/06 - Nothing.mp3")),
+			None
+		);
 	}
 
 	#[tokio::test]
@@ -838,7 +889,10 @@ mod test {
 		assert_eq!(report[0].name, "From elsewhere");
 		assert_eq!(report[0].imported, 2);
 		assert_eq!(report[0].num_skipped, 1);
-		assert_eq!(report[0].skipped, vec!["/somewhere/Nobody/Nothing/00 - Gone.mp3"]);
+		assert_eq!(
+			report[0].skipped,
+			vec!["/somewhere/Nobody/Nothing/00 - Gone.mp3"]
+		);
 
 		let playlist = ctx
 			.playlist_manager
@@ -846,8 +900,12 @@ mod test {
 			.await
 			.unwrap();
 		let expected: Vec<PathBuf> = vec![
-			[TEST_MOUNT_NAME, "Khemmis", "Hunted", "02 - Candlelight.mp3"].iter().collect(),
-			[TEST_MOUNT_NAME, "Khemmis", "Hunted", "05 - Hunted.mp3"].iter().collect(),
+			[TEST_MOUNT_NAME, "Khemmis", "Hunted", "02 - Candlelight.mp3"]
+				.iter()
+				.collect(),
+			[TEST_MOUNT_NAME, "Khemmis", "Hunted", "05 - Hunted.mp3"]
+				.iter()
+				.collect(),
 		];
 		assert_eq!(playlist.songs, expected);
 	}
@@ -863,10 +921,19 @@ mod test {
 
 		let file = "#PLAYLIST:Nothing here\n/other/Artist/Album/song.mp3\n";
 		let files = HashMap::from_iter([("x.m3u8".to_owned(), file.as_bytes().to_vec())]);
-		let report = ctx.playlist_manager.import_playlists(TEST_USER, files).await.unwrap();
+		let report = ctx
+			.playlist_manager
+			.import_playlists(TEST_USER, files)
+			.await
+			.unwrap();
 		assert_eq!(report[0].imported, 0);
 		assert_eq!(report[0].num_skipped, 1);
-		assert!(ctx.playlist_manager.list_playlists(TEST_USER).await.unwrap().is_empty());
+		assert!(ctx
+			.playlist_manager
+			.list_playlists(TEST_USER)
+			.await
+			.unwrap()
+			.is_empty());
 	}
 
 	#[tokio::test]
