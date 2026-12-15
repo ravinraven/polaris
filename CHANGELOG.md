@@ -5,6 +5,7 @@
 ### Server
 
 - Authentication tokens are now invalidated when a user changes their password.
+- Fixed a security issue where authenticated users could read files from the server filesystem other than the music collection.
 - Updated dependencies to their latest versions, including security fixes for the `zip`, `rustls`, `rustls-webpki`, `url`, `cookie`, `crossbeam-epoch` and `zstd` crates (see `cargo audit`).
 - Fixed a crash when a search query contained a number too large to fit in 32 bits (eg. `year = 99999999999`). Such queries now return an error.
 - Fixed a race where a configuration change (eg. adding a user) could be overwritten by a reload of the configuration file triggered by the file watcher.
